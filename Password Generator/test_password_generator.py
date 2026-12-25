@@ -64,6 +64,22 @@ class EntropyTests(unittest.TestCase):
         self.assertAlmostEqual(pg.entropy_bits(5, pools), math.log2(count))
 
 
+class PassphraseTests(unittest.TestCase):
+    def test_wordlist_is_complete(self):
+        words = pg.load_words()
+        self.assertEqual(len(words), 7776)
+        self.assertEqual(len(set(words)), 7776)
+
+    def test_joins_words(self):
+        words = pg.generate_passphrase(5, ["apple", "pear"]).split("-")
+        self.assertEqual(len(words), 5)
+        self.assertLessEqual(set(words), {"apple", "pear"})
+
+    def test_rejects_too_few_words(self):
+        with self.assertRaises(ValueError):
+            pg.generate_passphrase(3, ["apple"])
+
+
 class CliTests(unittest.TestCase):
     def test_defaults(self):
         lines, err = run_cli()
@@ -82,10 +98,20 @@ class CliTests(unittest.TestCase):
         (password,), _ = run_cli("--symbols=-_")
         self.assertLessEqual(set(password) & set(string.punctuation), set("-_"))
 
+    def test_words(self):
+        lines, err = run_cli("--words", "6", "-n", "3", "-s")
+        self.assertEqual(len(lines), 3)
+        for line in lines:
+            # A few words in the list contain a hyphen themselves.
+            self.assertRegex(line, r"^[a-z]+(-[a-z]+){5,}$")
+        self.assertIn("78 bits", err)
+
     def test_bad_input_exits_with_usage_error(self):
         for args in (
             ["-l", "7"], ["-l", "abc"], ["-n", "0"], ["--symbols="], ["--symbols=a"],
             ["--no-symbols", "--symbols=!"],
+            ["--words", "3"], ["--words", "6", "-l", "20"],
+            ["--words", "6", "--no-digits"], ["--words", "6", "--symbols="],
             ["--no-lower", "--no-upper", "--no-digits", "--no-symbols"],
         ):
             with self.subTest(args), self.assertRaises(SystemExit) as caught:
